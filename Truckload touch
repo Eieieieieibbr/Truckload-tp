@@ -1,0 +1,88 @@
+-- ============================================================
+-- TRUCK TOUCH TELEPORT
+-- ============================================================
+local LP = game.Players.LocalPlayer
+local Drag = game:GetService("ReplicatedStorage").Interaction.ClientIsDragging
+
+local function getPlayerTruck()
+    for _,v in pairs(workspace.PlayerModels:GetChildren()) do
+        if v:FindFirstChild("Owner") and v.Owner.Value == LP
+        and v:FindFirstChild("Type") and v.Type.Value == "Vehicle" then
+            return v
+        end
+    end
+    return nil
+end
+
+local touchTpDestination = nil
+local touchTpEnabled     = false
+local touchTpConns       = {}
+local touchedModels      = {}
+
+-- Call these however your UI works, or run them directly:
+
+local function setDestinationHere()
+    local char = LP.Character
+    if not char or not char:FindFirstChild("HumanoidRootPart") then return end
+    touchTpDestination = char.HumanoidRootPart.CFrame
+    print("Destination saved at your position!")
+end
+
+local function setDestinationDropoff()
+    touchTpDestination = CFrame.new(314.20575, -0.4, 85.7978668,
+        0.94260478, -7.16537585e-08, -0.333910495,
+        5.62629374e-08, 1,  -5.57635822e-08,
+        0.333910495,  3.37762351e-08, 0.94260478)
+    print("Destination set to Wood Dropoff!")
+end
+
+local function setTouchTp(enabled)
+    touchTpEnabled = enabled
+    for _,c in pairs(touchTpConns) do pcall(function() c:Disconnect() end) end
+    touchTpConns  = {}
+    touchedModels = {}
+
+    if not enabled then print("Touch TP OFF"); return end
+    if not touchTpDestination then print("Set a destination first!"); return end
+
+    local truck = getPlayerTruck()
+    if not truck then print("No truck found! Spawn one first."); return end
+    print("Touch TP ON — drive into items to send them!")
+
+    for _,part in pairs(truck:GetDescendants()) do
+        if part:IsA("BasePart") then
+            local conn = part.Touched:Connect(function(hit)
+                if not touchTpEnabled or not touchTpDestination then return end
+                local model = hit:FindFirstAncestorOfClass("Model")
+                if not model or model == truck then return end
+                if not model:FindFirstChild("Owner") then return end
+                if model.Owner.Value ~= LP then return end
+                if not model:FindFirstChild("WoodSection") then return end
+                if touchedModels[model] then return end
+                touchedModels[model] = true
+                spawn(function()
+                    local dest = touchTpDestination
+                    pcall(function()
+                        LP.Character.HumanoidRootPart.CFrame = model:GetPivot()
+                    end)
+                    task.wait(0.5)
+                    for i = 1, 20 do
+                        Drag:FireServer(model)
+                        model:PivotTo(dest)
+                        Drag:FireServer(model)
+                        task.wait(0)
+                    end
+                    task.wait(1)
+                    touchedModels[model] = nil
+                end)
+            end)
+            table.insert(touchTpConns, conn)
+        end
+    end
+end
+
+-- Example usage:
+-- setDestinationHere()        -- save current position
+-- setDestinationDropoff()     -- use wood dropoff
+-- setTouchTp(true)            -- turn on
+-- setTouchTp(false)           -- turn off
